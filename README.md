@@ -218,3 +218,103 @@ Required trades to return portfolio to perfect target allocation:
 Note: Execute sales first to generate the liquidity before placing
       buy orders.
 ```
+
+---
+
+## Vorabsteuer / Vorabpauschale (`vorabsteuer.py`)
+
+A second, standalone tool estimates the German **Vorabpauschale** and the
+resulting *Vorabsteuer* (§ 18 InvStG) for **every ETF / vehicle listed in
+`[vehicles]`**, valued at the share counts in `[holdings]`:
+
+```bash
+uv run vorabsteuer.py
+```
+
+Per share and year the script computes
+
+```
+Basisertrag    = Rücknahmepreis zu Jahresbeginn × 70 % × Basiszins
+realer Gewinn  = (letzter Kurs − erster Kurs) + Ausschüttungen
+Kappung        = Basisertrag ≤ max(0, realer Gewinn)   (§ 18 Abs. 1 S. 3)
+Vorabpauschale = max(0, Basisertrag − Ausschüttungen) × Monate/12
+steuerfrei     = Teilfreistellung (§ 20 InvStG) nach Fondsart
+Vorabsteuer    = steuerpflichtiger Betrag × 26,375 %
+```
+
+The cap is **mandatory**: the Vorabpauschale, and therefore the
+Abgeltungsteuer on it, can never exceed a fund's real profit for that
+calendar year — in a loss year no Vorabsteuer arises. The cap applies
+*per fund* (a loss in one ETF cannot offset a gain in another). At a later
+sale the already-taxed Vorabpauschalen are credited against the gain
+(§ 19 InvStG). The Vorabpauschale for a year is deemed received on the
+first working day of the *following* year (§ 18 Abs. 3 InvStG).
+
+**Bought during the year?** § 18 Abs. 2 InvStG (BMF application letter
+Rz. 18.11) reduces the Vorabpauschale by 1/12 for every full month before
+the purchase month — the purchase month itself counts fully:
+
+```bash
+uv run vorabsteuer.py --year 2026 --kaufdatum 2026-06-15
+# 15.06.2026 → 7/12 of the full-year Vorabpauschale
+uv run vorabsteuer.py --year 2026 --kaufdatum SPYY=2026-06-15
+# per-ETF date; repeatable
+```
+
+`--kaufdatum YYYY-MM-DD` (global) and `--kaufdatum TICKER=YYYY-MM-DD`
+(per ETF, takes precedence) replace the global `--monate 0..12` fallback.
+A purchase before 1 January leaves the factor at 12/12; a purchase after
+the tax year gives 0. Only the month matters, not the day. Note the cap
+itself stays **fund-level** over the whole calendar year (first/last NAV),
+not investor-level from the purchase date — the law only time-apportions
+the final Vorabpauschale. If you bought several tranches on different
+dates, the factor applies per tranche: `.pinvest` holds one position per
+vehicle, so split those manually or compute per tranche.
+
+Where the inputs come from:
+
+- **`.pinvest`** — `[vehicles]` (which funds) and `[holdings]` (share counts).
+  The same config plumbing as `main.py` is reused, including the
+  `{ symbol = ..., primary_exchange = ... }` vehicle form.
+- **`basiszins.toml`** — the BMF's annual *Basiszins zum 2. Januar*
+  (2018–2026), stored as percent values (`2026 = 3.20`). This is public
+  tax data, not personal holdings, so unlike `.pinvest` it **is tracked by
+  git** — edit it when the BMF publishes a new rate. Negative years
+  (2021, 2022) correctly produce zero. Use `--basiszins-file PATH` for a
+  different file or `--basiszins PCT` to override the rate entirely.
+- **`FUNDS`** — a table keyed by ticker with the fund name, its § 20 InvStG
+  category (30 % Aktienfonds, 15 % Mischfonds, 60 % Immobilienfonds, 80 %
+  Auslands-Immobilienfonds, 0 % sonstige) and its distributions. Unknown
+  tickers default to 0 % Teilfreistellung. Edit this table (or use
+  `--teilfreistellung TICKER=PCT` / `--ausschuettung TICKER=EUR`) when you
+  swap a vehicle. **Gold ETCs such as `EWG2` are not investment funds**, so
+  they are reported with no Vorabpauschale.
+- **Prices (two per fund)** — the cap needs both the *first* and the *last*
+  Rücknahmepreis fixed in the calendar year. By default (`--live`) both are
+  read from TWS daily history (MIDPOINT daily closes, used as the
+  Börsen-/Marktpreis allowed by § 18 Abs. 1 S. 4). For the running year the
+  "last" price is provisional. `--nav TICKER=EUR` / `--nav-ende TICKER=EUR`
+  override them with exact values; `--no-live` disables TWS and prompts for
+  both. There is no mode that skips the cap and estimates a higher tax.
+
+Other useful flags: `--year`, `--kirchensteuer 8|9`, `--sparbetrag EUR`,
+`--gemeinsam` (Zusammenveranlagung), `--monate 0..12` (global fallback for
+the § 18 Abs. 2 time factor), `--config PATH`, `--basiszins-file PATH`.
+All rates on the command line and in `basiszins.toml` are in percent.
+Example with exact prices:
+
+```bash
+uv run vorabsteuer.py --year 2025 --no-live \
+    --nav SPYY=98.40 --nav XGLE=214.10 --nav EWG2=105.00 \
+    --nav-ende SPYY=110.20 --nav-ende XGLE=210.00 \
+    --nav-ende EWG2=118.00
+```
+
+> **Assumptions / disclaimer:** informational only, not tax advice. The
+> fund classification, distributions, NAVs and available
+> Sparer-Pauschbetrag must be checked against your broker's tax statement.
+> Distributions are assumed to be 0 (thesaurierend) unless overridden and
+> are not themselves taxed here; the allowance is assumed fully available.
+> The daily MIDPOINT closes are exchange-price proxies, not the funds'
+> official NAVs.
+

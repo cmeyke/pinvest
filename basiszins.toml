@@ -1,0 +1,29 @@
+# Basiszins zur Berechnung der Vorabpauschale (§ 18 Abs. 4 InvStG)
+#
+# Published every January by the Bundesfinanzministerium as "Basiszins zum
+# 2. Januar <Jahr>", derived by the Deutsche Bundesbank from the 15-year
+# government-bond yield on the first trading day of the year. The rate of a
+# calendar year applies to THAT year's Vorabpauschale, which is deemed
+# received on the first working day of the following year (§ 18 Abs. 3).
+#
+# Values are in PERCENT: 2.53 means 2.53 %. Negative values (2021, 2022)
+# mean no Vorabpauschale at all (BMF: "effektiv 0").
+#
+# This is public tax data, not personal holdings: unlike .pinvest this file
+# is intentionally tracked by git. To update, add the newly published rate:
+#
+#     2027 = 3.45
+#
+# Per-year BMF-Schreiben and the collected table:
+#   https://de.wikipedia.org/wiki/Vorabpauschale#Basiszinss%C3%A4tze
+
+[basiszins]
+2018 = 0.87   # BMF-Schreiben vom 04.01.2018
+2019 = 0.52   # BMF-Schreiben vom 09.01.2019
+2020 = 0.07   # BMF-Schreiben vom 29.01.2020
+2021 = -0.45  # BMF-Schreiben vom 06.01.2021 -> effektiv 0
+2022 = -0.05  # BMF-Schreiben vom 07.01.2022 -> effektiv 0
+2023 = 2.55   # BMF-Schreiben vom 04.01.2023
+2024 = 2.29   # BMF-Schreiben vom 05.01.2024
+2025 = 2.53   # BMF-Schreiben vom 10.01.2025
+2026 = 3.20   # BMF-Schreiben vom 13.01.2026
