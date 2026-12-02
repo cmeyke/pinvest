@@ -1,11 +1,13 @@
 """
-vorabsteuer.py — German Vorabpauschale ("Vorabsteuer") for every ETF in .pinvest.
+vorabpauschale.py — German Vorabpauschale for every ETF in .pinvest.
 
-The *Vorabsteuer* colloquially is the Kapitalertragsteuer levied on the
-**Vorabpauschale**: a deemed minimum distribution for (mostly accumulating)
-investment funds, introduced by the Investmentsteuergesetz 2018 (§ 18 InvStG).
-It is assessed for a calendar year but deemed received on the first working
-day of the *following* year (§ 18 Abs. 3 InvStG).
+The **Vorabpauschale** is a deemed minimum distribution for (mostly
+accumulating) investment funds, introduced by the Investmentsteuergesetz
+2018 (§ 18 InvStG). It is the assessment basis on which the
+Kapitalertragsteuer is levied annually; this script reports both the
+Vorabpauschale and the tax due on it. It is assessed for a calendar year
+but deemed received on the first working day of the *following* year
+(§ 18 Abs. 3 InvStG).
 
 Per share and calendar year (§ 18 Abs. 1 InvStG)::
 
@@ -71,10 +73,10 @@ All rates on the command line and in ``basiszins.toml`` are given in
 
 Usage::
 
-    uv run vorabsteuer.py
-    uv run vorabsteuer.py --year 2026 --kaufdatum 2026-06-15
-    uv run vorabsteuer.py --year 2025
-    uv run vorabsteuer.py --year 2025 --no-live \
+    uv run vorabpauschale.py
+    uv run vorabpauschale.py --year 2026 --kaufdatum 2026-06-15
+    uv run vorabpauschale.py --year 2025
+    uv run vorabpauschale.py --year 2025 --no-live \
         --nav SPYY=98.40 --nav XGLE=214.10 --nav EWG2=105.00 \
         --nav-ende SPYY=110.20 --nav-ende XGLE=210.00 \
         --nav-ende EWG2=118.00
@@ -341,8 +343,8 @@ def compute_vorabpauschale(
     }
 
 
-def compute_vorabsteuer(vorabpauschale: float, shares: float,
-                        teilfreistellung: float, tax_rate: float) -> dict:
+def compute_steuer(vorabpauschale: float, shares: float,
+                   teilfreistellung: float, tax_rate: float) -> dict:
     """Apply § 20 InvStG Teilfreistellung and the Abgeltungsteuer.
 
     ``vorabpauschale`` is the per-share figure from
@@ -435,12 +437,12 @@ def compute_holding(
     vp = compute_vorabpauschale(
         nav_start, basiszins, nav_end=nav_end,
         distributions=dist, months=months)
-    tax = compute_vorabsteuer(vp["vorabpauschale"], holding.shares,
-                              tfs, tax_rate)
+    tax = compute_steuer(
+        vp["vorabpauschale"], holding.shares, tfs, tax_rate)
 
     if vp["wertsteigerung"] <= 0:
         notes.append("Keine Wertsteigerung im Kalenderjahr → keine "
-                     "Vorabpauschale / Vorabsteuer (§ 18 Abs. 1 S. 3).")
+                     "Vorabpauschale (§ 18 Abs. 1 S. 3).")
     elif vp["cap_binding"]:
         notes.append("Basisertrag auf die tatsächliche Wertsteigerung "
                      "gekappt (§ 18 Abs. 1 S. 3): "
@@ -555,10 +557,10 @@ def compute_report(
             "zu betrachten.")
     notes.extend(price_notes or [])
     notes.append(
-        "Kappung je Fonds (§ 18 Abs. 1 S. 3): Vorabpauschale und damit "
-        "Vorabsteuer können nie höher sein als die tatsächliche "
-        "Wertsteigerung des Kalenderjahres zuzüglich Ausschüttungen. "
-        "In einem Verlustjahr fällt keine Vorabsteuer an. Ein Verlust "
+        "Kappung je Fonds (§ 18 Abs. 1 S. 3): die Vorabpauschale kann nie "
+        "höher sein als die tatsächliche Wertsteigerung des Kalenderjahres "
+        "zuzüglich Ausschüttungen; entsprechend fällt in einem "
+        "Verlustjahr keine Steuer auf die Vorabpauschale an. Ein Verlust "
         "eines Fonds kann nicht mit dem Gewinn eines anderen verrechnet "
         "werden.")
     notes.append(
@@ -749,13 +751,13 @@ def print_report(report: dict) -> None:
         f"{'Asset':<8} | {'Ticker':<7} | {'Anteile':>7} | "
         f"{'1. Kurs':>10} | {'letzter Kurs':>12} | "
         f"{'realer Gewinn':>14} | {'Vorabpausch.':>14} | "
-        f"{'Mon.':>5} | {'TFS':>5} | {'Vorabsteuer':>12}"
+        f"{'Mon.':>5} | {'TFS':>5} | {'Steuer':>12}"
     )
     rule = "-" * len(header)
 
     print()
     print("=" * len(header))
-    print(f" VORABSTEUER / VORABPAUSCHALE {year}")
+    print(f" VORABPAUSCHALE {year}")
     print(f" Basiszins {report['basiszins'] * 100:.2f} %   ·   "
           f"Basisertrag-Faktor 70 %   ·   "
           f"Steuersatz {report['tax_rate'] * 100:.3f} %")
@@ -793,11 +795,11 @@ def print_report(report: dict) -> None:
           f"{_eur(report['total_steuerfrei']):>16}")
     print(f"  {'steuerpflichtige Kapitalerträge':<50}: "
           f"{_eur(report['total_steuerpflichtig']):>16}")
-    print(f"  {'Vorabsteuer (brutto)':<50}: "
+    print(f"  {'Steuer auf die Vorabpauschale (brutto)':<50}: "
           f"{_eur(report['total_steuer_brutto']):>16}")
     print(f"  {'Sparer-Pauschbetrag (angenommen, genutzt)':<50}: "
           f"{_eur(report['sparbetrag_genutzt']):>16}")
-    print(f"  {'Vorabsteuer nach Sparer-Pauschbetrag':<50}: "
+    print(f"  {'Steuer nach Sparer-Pauschbetrag':<50}: "
           f"{_eur(report['total_steuer_netto']):>16}")
 
     if report["notes"]:
@@ -857,8 +859,8 @@ def parse_purchase_dates(
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        description="Compute the German Vorabpauschale / Vorabsteuer "
-                    "(§ 18 InvStG) for every ETF in .pinvest. Rates on the "
+        description="Compute the German Vorabpauschale (§ 18 InvStG) and "
+                    "the tax on it for every ETF in .pinvest. Rates on the "
                     "command line are in percent.")
     p.add_argument("--year", type=int, default=dt.date.today().year,
                    help="Steuerjahr / calendar year (default: current year).")

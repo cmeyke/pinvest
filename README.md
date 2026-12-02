@@ -221,14 +221,14 @@ Note: Execute sales first to generate the liquidity before placing
 
 ---
 
-## Vorabsteuer / Vorabpauschale (`vorabsteuer.py`)
+## Vorabpauschale (`vorabpauschale.py`)
 
 A second, standalone tool estimates the German **Vorabpauschale** and the
-resulting *Vorabsteuer* (§ 18 InvStG) for **every ETF / vehicle listed in
+tax due on it (§ 18 InvStG) for **every ETF / vehicle listed in
 `[vehicles]`**, valued at the share counts in `[holdings]`:
 
 ```bash
-uv run vorabsteuer.py
+uv run vorabpauschale.py
 ```
 
 Per share and year the script computes
@@ -239,12 +239,12 @@ realer Gewinn  = (letzter Kurs − erster Kurs) + Ausschüttungen
 Kappung        = Basisertrag ≤ max(0, realer Gewinn)   (§ 18 Abs. 1 S. 3)
 Vorabpauschale = max(0, Basisertrag − Ausschüttungen) × Monate/12
 steuerfrei     = Teilfreistellung (§ 20 InvStG) nach Fondsart
-Vorabsteuer    = steuerpflichtiger Betrag × 26,375 %
+Steuer         = steuerpflichtiger Betrag × 26,375 %
 ```
 
 The cap is **mandatory**: the Vorabpauschale, and therefore the
 Abgeltungsteuer on it, can never exceed a fund's real profit for that
-calendar year — in a loss year no Vorabsteuer arises. The cap applies
+calendar year — in a loss year no Vorabpauschale arises. The cap applies
 *per fund* (a loss in one ETF cannot offset a gain in another). At a later
 sale the already-taxed Vorabpauschalen are credited against the gain
 (§ 19 InvStG). The Vorabpauschale for a year is deemed received on the
@@ -255,9 +255,9 @@ Rz. 18.11) reduces the Vorabpauschale by 1/12 for every full month before
 the purchase month — the purchase month itself counts fully:
 
 ```bash
-uv run vorabsteuer.py --year 2026 --kaufdatum 2026-06-15
+uv run vorabpauschale.py --year 2026 --kaufdatum 2026-06-15
 # 15.06.2026 → 7/12 of the full-year Vorabpauschale
-uv run vorabsteuer.py --year 2026 --kaufdatum SPYY=2026-06-15
+uv run vorabpauschale.py --year 2026 --kaufdatum SPYY=2026-06-15
 # per-ETF date; repeatable
 ```
 
@@ -304,7 +304,7 @@ All rates on the command line and in `basiszins.toml` are in percent.
 Example with exact prices:
 
 ```bash
-uv run vorabsteuer.py --year 2025 --no-live \
+uv run vorabpauschale.py --year 2025 --no-live \
     --nav SPYY=98.40 --nav XGLE=214.10 --nav EWG2=105.00 \
     --nav-ende SPYY=110.20 --nav-ende XGLE=210.00 \
     --nav-ende EWG2=118.00

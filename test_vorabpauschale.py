@@ -1,4 +1,4 @@
-"""Tests for vorabsteuer.py — the German Vorabpauschale / Vorabsteuer math.
+"""Tests for vorabpauschale.py — the German Vorabpauschale math.
 
 Golden values are cross-checked against the worked example in
 https://de.wikipedia.org/wiki/Vorabpauschale (20,000 EUR at 1.1.2026,
@@ -9,7 +9,7 @@ https://de.wikipedia.org/wiki/Vorabpauschale (20,000 EUR at 1.1.2026,
     313.60 x 26.375 % = 82.71 EUR Steuer
 
 The central invariant (§ 18 Abs. 1 S. 3 InvStG) is that the
-Vorabpauschale — and therefore the Vorabsteuer — can NEVER exceed the
+Vorabpauschale — and therefore the tax levied on it — can NEVER exceed the
 fund's real profit for the calendar year. In a loss year it is zero. These
 tests cover that cap, negative Basiszinsse, Ausschüttungen, unterjährigen
 Erwerb, § 20 InvStG Teilfreistellung, Kirchensteuer, ETC exceptions and the
@@ -21,8 +21,8 @@ from typing import Any
 
 import pytest
 
-import vorabsteuer as vs
-from vorabsteuer import (
+import vorabpauschale as vp
+from vorabpauschale import (
     BASISZINS_FILE,
     STEUERSATZ,
     load_basiszins,
@@ -32,7 +32,7 @@ from vorabsteuer import (
     compute_holding,
     compute_report,
     compute_vorabpauschale,
-    compute_vorabsteuer,
+    compute_steuer,
     effective_tax_rate,
     fund_meta,
     gather_navs,
@@ -43,7 +43,7 @@ from vorabsteuer import (
 
 # The BMF rates now live in basiszins.toml; keep a module-level loaded
 # fixture so the golden-value tests below read the real tracked data.
-BASISZINS = vs.load_basiszins()
+BASISZINS = vp.load_basiszins()
 
 
 def equity(shares: float = 1.0, ticker: str = "SPYY") -> Holding:
@@ -127,8 +127,8 @@ def test_wikipedia_golden_example_basisertrag():
 
 
 def test_wikipedia_golden_example_full_tax():
-    vp = compute_vorabpauschale(20000.0, 0.032, nav_end=21000.0)
-    tax = compute_vorabsteuer(vp["vorabpauschale"], 1.0, 0.30, STEUERSATZ)
+    r = compute_vorabpauschale(20000.0, 0.032, nav_end=21000.0)
+    tax = compute_steuer(r["vorabpauschale"], 1.0, 0.30, STEUERSATZ)
     assert tax["vorabpauschale_total"] == pytest.approx(448.00)
     assert tax["steuerfrei"] == pytest.approx(134.40)
     assert tax["steuerpflichtig"] == pytest.approx(313.60)
@@ -293,7 +293,7 @@ def test_compute_vorabpauschale_rejects_invalid_inputs(override):
         compute_vorabpauschale(**kwargs)
 
 
-# ── The invariant: Vorabsteuer ≤ Steuer auf den realen Gewinn ──────────
+# ── The invariant: Vorabpauschale ≤ realer Gewinn ────────────────────────
 
 @pytest.mark.parametrize("nav_end", [0.0, 50.0, 99.0, 100.0, 101.0, 110.0, 500.0])
 @pytest.mark.parametrize("basiszins", [-0.0045, 0.0, 0.0007, 0.0253, 0.032, 0.20])
@@ -307,7 +307,7 @@ def test_vorabpauschale_never_exceeds_real_profit(
     real_profit = max(0.0, r["wertsteigerung"])
     assert r["cap"] == pytest.approx(real_profit)
     assert 0.0 <= r["vorabpauschale"] <= real_profit + 1e-9
-    tax = compute_vorabsteuer(r["vorabpauschale"], 100.0, 0.30, 0.279951)
+    tax = compute_steuer(r["vorabpauschale"], 100.0, 0.30, 0.279951)
     assert 0.0 <= tax["steuer"] <= real_profit * 100.0 * 0.279951 + 1e-6
     if r["wertsteigerung"] <= 0:
         assert r["vorabpauschale"] == 0.0
@@ -337,15 +337,15 @@ def test_effective_tax_rate_with_church_tax_matches_published_rates():
 
 
 def test_teilfreistellung_rates_for_all_fund_types():
-    assert vs.TEILFREISTELLUNG["Aktienfonds"] == pytest.approx(0.30)
-    assert vs.TEILFREISTELLUNG["Mischfonds"] == pytest.approx(0.15)
-    assert vs.TEILFREISTELLUNG["Immobilienfonds"] == pytest.approx(0.60)
-    assert vs.TEILFREISTELLUNG["Auslands-Immobilienfonds"] == pytest.approx(0.80)
-    assert vs.TEILFREISTELLUNG["Sonstiger Fonds"] == 0.0
+    assert vp.TEILFREISTELLUNG["Aktienfonds"] == pytest.approx(0.30)
+    assert vp.TEILFREISTELLUNG["Mischfonds"] == pytest.approx(0.15)
+    assert vp.TEILFREISTELLUNG["Immobilienfonds"] == pytest.approx(0.60)
+    assert vp.TEILFREISTELLUNG["Auslands-Immobilienfonds"] == pytest.approx(0.80)
+    assert vp.TEILFREISTELLUNG["Sonstiger Fonds"] == 0.0
 
 
-def test_compute_vorabsteuer_applies_teilfreistellung_and_rate():
-    r = compute_vorabsteuer(10.0, 100.0, 0.30, STEUERSATZ)
+def test_compute_steuer_applies_teilfreistellung_and_rate():
+    r = compute_steuer(10.0, 100.0, 0.30, STEUERSATZ)
     assert r["vorabpauschale_total"] == pytest.approx(1000.0)
     assert r["steuerfrei"] == pytest.approx(300.0)
     assert r["steuerpflichtig"] == pytest.approx(700.0)
@@ -362,9 +362,9 @@ def test_compute_vorabsteuer_applies_teilfreistellung_and_rate():
     {"vorabpauschale": 1.0, "shares": 1.0,
      "teilfreistellung": 0.3, "tax_rate": -1.0},
 ])
-def test_compute_vorabsteuer_rejects_invalid_inputs(kwargs):
+def test_compute_steuer_rejects_invalid_inputs(kwargs):
     with pytest.raises(ValueError):
-        compute_vorabsteuer(**kwargs)
+        compute_steuer(**kwargs)
 
 
 # ── Fund metadata / ETC handling ───────────────────────────────────────
@@ -441,9 +441,9 @@ def test_report_matches_hand_computed_pinvert_portfolio():
     assert r["total_steuer_netto"] == pytest.approx(r["total_steuer_brutto"])
 
 
-def test_xgle_2026_loss_year_produces_no_vorabsteuer():
+def test_xgle_2026_loss_year_produces_no_vorabpauschale():
     """Real 2026 TWS prices: XGLE fell 221.57 -> 219.82. Despite a positive
-    Basiszins (3.20 %) no Vorabsteuer may be charged on that loss."""
+    Basiszins (3.20 %) no Vorabpauschale arises on that loss."""
     starts = {"SPYY": 248.03, "XGLE": 221.57, "EWG2": 121.00}
     ends = {"SPYY": 285.38, "XGLE": 219.82, "EWG2": 110.19}
     r = compute_report(PORTFOLIO, starts, nav_ends=ends, year=2026,
@@ -631,7 +631,7 @@ def test_year_bar_raises_when_no_bars_in_year():
 def test_gather_navs_uses_history_for_both_prices(monkeypatch, capsys):
     holdings, exchanges = [PORTFOLIO[0]], {}
     monkeypatch.setattr(
-        vs, "fetch_year_prices",
+        vp, "fetch_year_prices",
         lambda symbols, pe, year: {"SPYY": (248.03, 285.38)})
     starts, ends, notes = gather_navs(holdings, exchanges, 2026, live=True)
     assert starts == {"SPYY": 248.03}
@@ -642,7 +642,7 @@ def test_gather_navs_uses_history_for_both_prices(monkeypatch, capsys):
 
 def test_gather_navs_honours_overrides_over_history(monkeypatch):
     monkeypatch.setattr(
-        vs, "fetch_year_prices",
+        vp, "fetch_year_prices",
         lambda symbols, pe, year: {"SPYY": (248.03, 285.38)})
     starts, ends, _ = gather_navs(
         [PORTFOLIO[0]], {}, 2026, live=True,
@@ -654,8 +654,8 @@ def test_gather_navs_honours_overrides_over_history(monkeypatch):
 def test_gather_navs_falls_back_to_prompts_when_history_fails(monkeypatch):
     def boom(symbols, pe, year):
         raise RuntimeError("TWS down")
-    monkeypatch.setattr(vs, "fetch_year_prices", boom)
-    monkeypatch.setattr(vs.pinvest, "get_float_input", lambda prompt: 100.0)
+    monkeypatch.setattr(vp, "fetch_year_prices", boom)
+    monkeypatch.setattr(vp.pinvest, "get_float_input", lambda prompt: 100.0)
     starts, ends, notes = gather_navs(PORTFOLIO, {}, 2026, live=True)
     assert all(v == 100.0 for v in starts.values())
     assert all(v == 100.0 for v in ends.values())
@@ -678,14 +678,14 @@ def _cli_base(cfg) -> list[str]:
 def test_main_prints_report_without_live_or_prompts(tmp_path, capsys):
     cfg = tmp_path / ".pinvest"
     cfg.write_text(PINVEST)
-    vs.main(_cli_base(cfg))
+    vp.main(_cli_base(cfg))
     out = capsys.readouterr().out
-    assert "VORABSTEUER / VORABPAUSCHALE 2026" in out
+    assert "VORABPAUSCHALE 2026" in out
     assert "SPYY" in out and "XGLE" in out and "EWG2" in out
     assert "Basiszins 3.20 %" in out
     assert "realer Gewinn" in out
     assert "Kappungsgrenze je Fonds" in out
-    assert "Vorabsteuer nach Sparer-Pauschbetrag" in out
+    assert "Steuer nach Sparer-Pauschbetrag" in out
     assert "Keine Steuerberatung" in out
 
 
@@ -693,7 +693,7 @@ def test_main_rejects_unknown_year_without_basiszins(tmp_path):
     cfg = tmp_path / ".pinvest"
     cfg.write_text(PINVEST)
     with pytest.raises(SystemExit):
-        vs.main(["--config", str(cfg), "--year", "1999", "--no-live"])
+        vp.main(["--config", str(cfg), "--year", "1999", "--no-live"])
 
 
 def test_main_reads_basiszins_from_custom_file(tmp_path, capsys):
@@ -701,7 +701,7 @@ def test_main_reads_basiszins_from_custom_file(tmp_path, capsys):
     cfg.write_text(PINVEST)
     rates = tmp_path / "basiszins.toml"
     rates.write_text("[basiszins]\n2026 = 1.00\n")
-    vs.main(_cli_base(cfg) + ["--basiszins-file", str(rates)])
+    vp.main(_cli_base(cfg) + ["--basiszins-file", str(rates)])
     assert "Basiszins 1.00 %" in capsys.readouterr().out
 
 
@@ -709,7 +709,7 @@ def test_main_basiszins_override_skips_the_file(tmp_path, capsys):
     """An explicit --basiszins must work even without a readable file."""
     cfg = tmp_path / ".pinvest"
     cfg.write_text(PINVEST)
-    vs.main(_cli_base(cfg) + [
+    vp.main(_cli_base(cfg) + [
         "--basiszins-file", str(tmp_path / "missing.toml"),
         "--basiszins", "1.50",
     ])
@@ -722,24 +722,24 @@ def test_main_rejects_unreadable_basiszins_file(tmp_path):
     bad = tmp_path / "basiszins.toml"
     bad.write_text("[other]\n2026 = 3.20\n")
     with pytest.raises(SystemExit):
-        vs.main(_cli_base(cfg) + ["--basiszins-file", str(bad)])
+        vp.main(_cli_base(cfg) + ["--basiszins-file", str(bad)])
 
 
 def test_main_negative_basiszins_override_produces_no_tax(tmp_path, capsys):
     cfg = tmp_path / ".pinvest"
     cfg.write_text(PINVEST)
-    vs.main(_cli_base(cfg) + ["--basiszins", "-0.45"])
+    vp.main(_cli_base(cfg) + ["--basiszins", "-0.45"])
     out = capsys.readouterr().out
     assert "Basiszins -0.45 %" in out
     assert "effektiv 0" in out
-    assert "€0.00 |" in out  # no Vorabpauschale / Vorabsteuer
+    assert "€0.00 |" in out  # no Vorabpauschale / Steuer
 
 
 def test_main_honours_teilfreistellung_and_ausschuettung_overrides(
         tmp_path, capsys):
     cfg = tmp_path / ".pinvest"
     cfg.write_text(PINVEST)
-    vs.main(_cli_base(cfg) + [
+    vp.main(_cli_base(cfg) + [
         "--teilfreistellung", "SPYY=0",
         "--ausschuettung", "XGLE=1.16928",
     ])
@@ -748,10 +748,10 @@ def test_main_honours_teilfreistellung_and_ausschuettung_overrides(
     assert "Ausschüttungen" in out
 
 
-def test_main_loss_year_prints_zero_vorabsteuer(tmp_path, capsys):
+def test_main_loss_year_prints_zero_vorabpauschale(tmp_path, capsys):
     cfg = tmp_path / ".pinvest"
     cfg.write_text(PINVEST)
-    vs.main(_cli_base(cfg) + ["--nav-ende", "XGLE=40.00"])
+    vp.main(_cli_base(cfg) + ["--nav-ende", "XGLE=40.00"])
     out = capsys.readouterr().out
     assert "Keine Wertsteigerung im Kalenderjahr" in out
 
@@ -759,7 +759,7 @@ def test_main_loss_year_prints_zero_vorabsteuer(tmp_path, capsys):
 def test_main_kaufdatum_global_applies_7_12(tmp_path, capsys):
     cfg = tmp_path / ".pinvest"
     cfg.write_text(PINVEST)
-    vs.main(_cli_base(cfg) + ["--kaufdatum", "2026-06-15"])
+    vp.main(_cli_base(cfg) + ["--kaufdatum", "2026-06-15"])
     out = capsys.readouterr().out
     assert " 7/12" in out
     assert "Erwerb am 15.06.2026 → 7/12" in out
@@ -771,7 +771,7 @@ def test_main_kaufdatum_global_applies_7_12(tmp_path, capsys):
 def test_main_kaufdatum_per_ticker_overrides_global(tmp_path, capsys):
     cfg = tmp_path / ".pinvest"
     cfg.write_text(PINVEST)
-    vs.main(_cli_base(cfg) + [
+    vp.main(_cli_base(cfg) + [
         "--kaufdatum", "2026-06-15",
         "--kaufdatum", "SPYY=2026-01-01",
     ])
@@ -794,4 +794,4 @@ def test_main_rejects_bad_cli_values(tmp_path, extra):
     cfg = tmp_path / ".pinvest"
     cfg.write_text(PINVEST)
     with pytest.raises(SystemExit):
-        vs.main(_cli_base(cfg) + extra)
+        vp.main(_cli_base(cfg) + extra)
